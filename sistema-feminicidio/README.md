@@ -1,97 +1,222 @@
 # Sistema de Evaluación — prototipo académico
 
-Aplicación integrada con React, Spring Boot, PostgreSQL y un servicio FastAPI. El flujo de producto utiliza un XGBoost entrenado con etiquetas sintéticas solo para una demostración técnica. **No predice feminicidio ni violencia futura, no calcula probabilidad individual validada y no debe usarse para decisiones de protección.**
+Prototipo académico para registrar casos, responder un cuestionario de doce indicadores, consultar evaluaciones y estudiar modelos de Machine Learning con datos públicos y sintéticos. Integra React, Spring Boot, PostgreSQL y FastAPI.
 
-## Componentes y límites
+> **Alcance y uso responsable:** el índice V1–V12 es una simulación académica generada con datos sintéticos. No predice feminicidio ni violencia futura, no representa una probabilidad individual validada y no debe usarse para tomar decisiones de protección o intervención en casos reales. El análisis ENDES es retrospectivo y exploratorio; tampoco permite predecir un feminicidio futuro.
 
-- `frontend/`: login por sesión Spring, panel con conteos del usuario, registro progresivo V1–V12, historial, estadísticas, administración e investigación académica.
-- `backend/`: API Spring Boot, autorización por propietario/rol, PostgreSQL, historial, simulaciones e informes imprimibles desde la vista del resultado.
-- `ml-service/`: conserva la investigación ENDES D107 separada y ofrece un endpoint distinto para el modelo sintético V1–V12.
-- `ml-service/docs/model_results.md`: resultados reales documentados de la comparación de seis algoritmos. XGBoost tuvo el mejor PR-AUC CV de la corrida (0.9617), pero Logistic Regression tuvo mayor PR-AUC holdout (0.9623); no se selecciona un modelo para uso real.
-- `ml-service/docs/synthetic_model.md`: reglas, codificación y limitaciones del modelo de demostración V1–V12.
+## Contenido
 
-## Requisitos locales
+- [Objetivo y componentes](#objetivo-y-componentes)
+- [Flujo de evaluación](#flujo-de-evaluación)
+- [Investigación de Machine Learning](#investigación-de-machine-learning)
+- [Base de datos y seguridad](#base-de-datos-y-seguridad)
+- [Requisitos](#requisitos)
+- [Instalación y ejecución en Windows](#instalación-y-ejecución-en-windows)
+- [Endpoints principales](#endpoints-principales)
+- [Pruebas](#pruebas)
+- [Documentación adicional](#documentación-adicional)
+- [Limitaciones](#limitaciones)
 
-- PostgreSQL instalado y servicio activo. El backend utiliza `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` de `backend/.env` (no versionar ni compartir ese archivo).
-- Java 25. El backend aplica migraciones Flyway versionadas y mantiene Hibernate `update` para las tablas preexistentes del proyecto.
-- Node.js/npm. `frontend/package-lock.json` fija el árbol de paquetes.
-- Python 3.14 y el entorno/dependencias del microservicio.
+## Objetivo y componentes
 
-## Arranque en Windows
+El sistema permite gestionar casos y sus respuestas, consultar evaluaciones según permisos y desarrollar experimentos académicos de clasificación. La aplicación operativa y los experimentos de ML tienen propósitos distintos.
 
-Inicia PostgreSQL antes de los servicios. Ejecuta cada bloque en una terminal distinta, desde la carpeta del proyecto.
+| Componente | Tecnología | Responsabilidad |
+|---|---|---|
+| `frontend/` | React, Vite y JavaScript | Inicio de sesión por sesión Spring, paneles, registro progresivo V1–V12, historial, estadísticas, administración e investigación académica |
+| `backend/` | Java y Spring Boot | API, autenticación, autorización por propietario/rol, validación, lógica de casos y evaluaciones, persistencia e informes imprimibles desde el resultado |
+| PostgreSQL | PostgreSQL y Flyway | Usuarios, casos, respuestas, evaluaciones, resultados y auditoría |
+| `ml-service/` | Python y FastAPI | Investigación ENDES D107 y endpoint separado para la simulación sintética V1–V12 |
 
-### 1. FastAPI + XGBoost sintético
+## Estructura
+
+```text
+sistema-feminicidio/
+├── frontend/       # Aplicación React
+├── backend/        # API Spring Boot y migraciones Flyway
+└── ml-service/     # API FastAPI, experimentos, artefactos locales y documentación ML
+```
+
+## Flujo de evaluación
+
+1. El usuario inicia sesión con una cuenta activa.
+2. Registra el caso y responde las doce preguntas con las opciones disponibles.
+3. Spring Boot valida y guarda el caso, las respuestas y la evaluación asociada en PostgreSQL.
+4. Para la demostración académica, Spring envía V1–V12 a FastAPI.
+5. FastAPI ejecuta el modelo sintético y devuelve un índice experimental de 0 a 100.
+6. Spring guarda el resultado asociado a la evaluación, y la aplicación permite consultarlo desde la pantalla de resultado y el historial.
+
+Si el servicio ML falla, no debe mostrarse un valor ficticio como si fuera una predicción. Las respuestas guardadas pueden permanecer disponibles para reintentar el procesamiento. El índice es solo la salida del modelo sintético descrito abajo.
+
+## Investigación de Machine Learning
+
+El repositorio conserva dos trabajos separados:
+
+### Comparación exploratoria de seis algoritmos
+
+Se compararon Árbol de Decisión, K-Nearest Neighbors (KNN), Regresión Logística, Random Forest, Support Vector Machine (SVM) y XGBoost. En los resultados documentados, XGBoost tuvo el mayor PR-AUC medio de validación cruzada (0.9617), mientras que Regresión Logística obtuvo un PR-AUC mayor en el conjunto de prueba (0.9623 frente a 0.9609 de XGBoost). La diferencia es pequeña y no valida ninguno de los modelos para uso real.
+
+La [gráfica comparativa](docs/model_comparison.png) acompaña el análisis. La metodología, las métricas y sus límites están en [`docs/model_results.md`](docs/model_results.md).
+
+### Experimento retrospectivo ENDES D107
+
+Este análisis estudia una variable retrospectiva de violencia severa reportada en la encuesta. No representa feminicidio ni un resultado futuro. Las métricas son exploratorias; no equivalen a una estimación oficial que incorpore el diseño complejo de encuesta ni a una evaluación de equidad.
+
+La auditoría de datos, el diccionario de variables y las limitaciones están documentados en [`docs/data_audit.md`](docs/data_audit.md), [`docs/feature_dictionary.md`](docs/feature_dictionary.md) y [`docs/model_results.md`](docs/model_results.md). Los archivos originales del INEI se mantienen fuera del repositorio cuando corresponde; no se deben asumir incluidos en una descarga del código.
+
+### Simulación sintética V1–V12
+
+El modelo demostrativo se entrenó con 12,000 filas sintéticas y una semilla fija. La etiqueta proviene de una regla artificial documentada que combina las respuestas afirmativas y “No estoy segura”; XGBoost aprende esa regla fabricada para el experimento. El índice mostrado deriva de la salida del modelo y se escala a 0–100; no es una probabilidad calibrada ni un riesgo real.
+
+La definición reproducible y las advertencias están en [`docs/synthetic_model.md`](docs/synthetic_model.md). Las preguntas deben conservar el significado aprobado para el proyecto; no se debe inferir el significado de V1–V12 únicamente a partir de nombres técnicos.
+
+## Base de datos y seguridad
+
+El backend usa PostgreSQL para persistir usuarios, casos, detalles del cuestionario, evaluaciones, resultados de simulación y auditoría. Flyway administra migraciones versionadas; el proyecto conserva compatibilidad con los registros existentes.
+
+- Configura valores locales mediante `backend/.env` a partir de `backend/.env.example`.
+- No publiques archivos `.env`, contraseñas, datos personales ni conjuntos de datos originales.
+- El acceso a casos está sujeto a autenticación, rol y autorización.
+- No registres en logs nombres, respuestas sensibles ni otros datos personales.
+- No borres ni recrees la base de datos para iniciar la aplicación.
+
+## Requisitos
+
+- Git
+- Java 25
+- PostgreSQL instalado y en ejecución
+- Node.js y npm
+- Python 3.14
+
+## Instalación y ejecución en Windows
+
+Abre una terminal en la carpeta `sistema-feminicidio`. Inicia PostgreSQL y ejecuta los servicios en **terminales separadas**.
+
+### 1. PostgreSQL y configuración local
+
+Si aún no existe la base, créala una sola vez desde pgAdmin o `psql`:
+
+```sql
+CREATE DATABASE sistema_feminicidio;
+```
+
+Configura `backend/.env` siguiendo `backend/.env.example`, con los valores de tu instalación local. No compartas ese archivo. Al iniciar Spring Boot, Flyway aplica las migraciones pendientes; no borres `flyway_schema_history` ni los datos existentes.
+
+### 2. FastAPI y el modelo sintético
+
+La primera vez, prepara el entorno e instala dependencias:
 
 ```powershell
-cd .\sistema-feminicidio\ml-service
+cd .\ml-service
+py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-lock.txt
+```
+
+Si PowerShell no permite activar el entorno, puedes invocar directamente `.venv\Scripts\python.exe`.
+
+Entrena el artefacto sintético local si no existe todavía:
+
+```powershell
 python .\scripts\train_synthetic_v1_v12.py
+```
+
+Los artefactos se generan localmente en `ml-service/artifacts/` y están excluidos de Git. Inicia FastAPI:
+
+```powershell
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Si no existe `.venv`, crea el entorno e instala `requirements-lock.txt` una vez. Los artefactos se generan localmente bajo `ml-service/artifacts/` y están excluidos de Git.
+Comprueba `http://127.0.0.1:8000/health`; la documentación OpenAPI está en `http://127.0.0.1:8000/docs`.
 
-### 2. Spring Boot
+### 3. Spring Boot
 
-Comprueba que `backend/.env` ya contenga la conexión local y arranca:
+En una segunda terminal, desde `sistema-feminicidio`:
 
 ```powershell
-cd .\sistema-feminicidio\backend
+cd .\backend
 .\mvnw.cmd spring-boot:run
 ```
 
-Flyway aplica las migraciones pendientes al arranque. La migración `V1__resultado_simulacion.sql` agrega las tablas `resultado_simulacion` y `auditoria`; no elimina ni actualiza casos existentes. Si ya está aplicada, Flyway indicará que el esquema está actualizado. No borres `flyway_schema_history`.
+La configuración actual usa el puerto `8080`. Flyway aplica migraciones pendientes al arrancar; no es necesario ejecutarlas manualmente. La cuenta de administración inicial, si se necesita, se configura localmente mediante las variables de bootstrap descritas en la configuración del backend. No se publican credenciales de demostración.
 
-Una cuenta de administrador de desarrollo puede crearse con `AUTH_BOOTSTRAP_USERNAME`, `AUTH_BOOTSTRAP_EMAIL` y `AUTH_BOOTSTRAP_PASSWORD` en el entorno local; el servicio no modifica una cuenta que ya existe. Usa una contraseña temporal propia, cámbiala fuera del repositorio y no publiques `.env`.
+### 4. Frontend
 
-### 3. Frontend
+En una tercera terminal:
 
 ```powershell
-cd .\sistema-feminicidio\frontend
+cd .\frontend
 npm ci
 npm run dev
 ```
 
-Vite usa `http://localhost:8080/api` por defecto; ajusta `VITE_API_BASE_URL` solo si tu backend escucha en otro host o puerto.
+`npm ci` se usa al preparar una copia nueva o cuando cambien las dependencias; en arranques posteriores normalmente basta `npm run dev`. Abre la dirección local que muestre Vite, normalmente `http://localhost:5173`. La API usa `http://localhost:8080/api` por defecto; `VITE_API_BASE_URL` permite cambiarla localmente si corresponde.
 
-## Recorrido de evaluación
+### Arranques posteriores
 
-1. Inicia sesión con una cuenta activa creada previamente por administración.
-2. Registra el caso y responde las 12 preguntas: Sí, No o No estoy segura.
-3. Revisa las respuestas y finaliza. Caso, respuestas categóricas y evaluación se guardan asociados a la cuenta.
-4. Spring llama a `POST /experimental/simulate-v1-v12` en FastAPI. El modelo devuelve un índice experimental de 0–100, que Spring guarda por evaluación en `resultado_simulacion`.
-5. El historial recupera el resultado. Si FastAPI falla, las respuestas quedan conservadas con estado técnico reintentable; no se guarda un índice ficticio.
-6. En la pantalla de resultado usa “Imprimir o guardar informe PDF” para generar el documento desde el navegador. La vista muestra el identificador y no necesita exponer el nombre de la persona en el informe.
+Con PostgreSQL activo y dependencias ya instaladas, abre tres terminales en `sistema-feminicidio` y ejecuta, respectivamente:
 
-El registro anterior con columnas Boolean sigue compatible. La nueva tabla conserva la opción `NO_ESTOY_SEGURA` como una categoría distinta de `NO` y de `null`.
+```powershell
+cd .\ml-service
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+```powershell
+cd .\backend
+.\mvnw.cmd spring-boot:run
+```
+
+```powershell
+cd .\frontend
+npm run dev
+```
 
 ## Endpoints principales
 
-- Sesión: `GET /api/auth/csrf`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`.
-- Casos: `GET /api/casos`, `GET /api/casos/{id}`, `POST /api/casos/registro-completo`.
-- Evaluaciones: `GET /api/casos/{casoId}/evaluaciones`, `POST /api/evaluaciones/{evaluacionId}/simulacion`, `GET /api/evaluaciones/{evaluacionId}/simulacion`.
-- Resumen: `GET /api/dashboard/resumen`.
-- Administración (`ADMINISTRADOR`): `/api/admin/usuarios` y `/api/admin/auditoria`.
-- Estado del servicio: `GET /api/system/ml-service`.
-- FastAPI: `GET /health`, `POST /experimental/simulate-v1-v12`, `POST /experimental/classify-d107`, `/docs`.
+| Área | Endpoints de referencia |
+|---|---|
+| Sesión | `GET /api/auth/csrf`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout` |
+| Casos | `GET /api/casos`, `GET /api/casos/{id}`, `POST /api/casos/registro-completo` |
+| Evaluaciones | `GET /api/casos/{casoId}/evaluaciones`, `POST/GET /api/evaluaciones/{evaluacionId}/simulacion` |
+| Panel | `GET /api/dashboard/resumen` |
+| Administración | `/api/admin/usuarios`, `/api/admin/auditoria` |
+| Estado ML | `GET /api/system/ml-service` |
+| FastAPI | `GET /health`, `POST /experimental/simulate-v1-v12`, `POST /experimental/classify-d107`, `/docs` |
 
-## Pruebas locales
+## Pruebas
 
-Desde las carpetas de cada componente:
+Ejecuta desde `sistema-feminicidio`:
 
 ```powershell
-# Backend (requiere PostgreSQL de desarrollo para la prueba de arranque)
-cd .\sistema-feminicidio\backend
-.\mvnw.cmd -o test
+cd .\backend
+.\mvnw.cmd test
+```
 
-# Frontend
+```powershell
 cd ..\frontend
 npm run build
+```
 
-# Python (desde ml-service, no desde .venv)
+```powershell
 cd ..\ml-service
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-El test de arranque del backend ejecuta Flyway sobre la base configurada. En esta instalación la primera migración ya fue aplicada y validada. No uses una base con datos reales de atención para demostraciones académicas; utiliza información sintética.
+Algunas pruebas de integración requieren PostgreSQL de desarrollo y FastAPI activos. No uses datos reales de atención para pruebas académicas.
+
+## Documentación adicional
+
+- [`docs/data_audit.md`](docs/data_audit.md): auditoría de los datos de investigación.
+- [`docs/feature_dictionary.md`](docs/feature_dictionary.md): diccionario de variables.
+- [`docs/model_results.md`](docs/model_results.md): metodología y resultados de la comparación.
+- [`docs/synthetic_model.md`](docs/synthetic_model.md): generación y limitaciones de V1–V12.
+- [`frontend/`](frontend/), [`backend/`](backend/) y [`ml-service/`](ml-service/): código fuente de cada componente.
+
+## Limitaciones
+
+- El modelo V1–V12 aprende una regla artificial construida sobre datos sintéticos.
+- Su índice no predice feminicidio ni estima una probabilidad individual real.
+- ENDES D107 es una variable retrospectiva y no un desenlace futuro de feminicidio.
+- Los resultados exploratorios no demuestran validez clínica, prospectiva, externa ni impacto en decisiones reales.
+- Un uso real requeriría datos adecuados, evaluación ética, validación especializada y protocolos institucionales; este prototipo no está validado para ese propósito.
